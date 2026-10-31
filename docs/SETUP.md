@@ -73,25 +73,28 @@ Fill in:
   @BotFather, message it once, then get your chat id via
   `https://api.telegram.org/bot<TOKEN>/getUpdates`.
 - **NEWSAPI_KEY** — free key at newsapi.org (Phase 6; can stay empty now).
-- **DAILY_PROFIT_TARGET_USD** — default `200`. When the day's equity gain
+- **DAILY_PROFIT_TARGET_USD** — default `100`. When the day's equity gain
   (realized + floating) reaches this, every open position is closed and no
-  new trades open until the next UTC day. If the close-out *lands* below
-  the target (slippage between trigger and fills), the lock releases and
-  trading resumes until the target is actually banked
-  (`DAILY_TARGET_RECHECK_AFTER_CLOSE` in `config/settings.py`). Set `0` to
-  disable the USD target (the percentage target still applies).
-- **DAILY_LOSS_LIMIT_USD** — default `400`. Same idea on the downside: when
-  equity is down this much, all positions are closed and the day is halted
+  new trades open until the next UTC day. Small on purpose: bank
+  consistent green days rather than swinging for big ones. If the
+  close-out *lands* below the target (slippage between trigger and
+  fills), the lock releases and trading resumes until the target is
+  actually banked (`DAILY_TARGET_RECHECK_AFTER_CLOSE` in
+  `config/settings.py`). Set `0` to disable the USD target (the
+  percentage target still applies).
+- **DAILY_LOSS_LIMIT_USD** — default `200` (2x the target, so one bad day
+  costs two good days, not four). Same idea on the downside: when equity
+  is down this much, all positions are closed and the day is halted
   (`DAILY_LOSS_CLOSE_ALL` in `config/settings.py`; set it `False` to only
   block new entries and let open trades run their SL/TP).
 - **Daily guards check every 15s** (`GUARD_CHECK_SECONDS`) — they act
   within seconds of the equity crossing, not at the next minute boundary.
-- **TRADE_ALLOWLIST** — default `BTCUSD,AUDUSD,EURAUD,NZDCAD`. Only these
-  symbols may open live trades (the 4 net-winners over the first 3 live
-  weeks; everything else combined lost -$3,049 while BTCUSD alone went
-  7/7 for +$975.88). Data feeds still cover ALL pool symbols, so paused
-  names keep learning and can be re-admitted. Set empty to trade all
-  pools again.
+- **TRADE_ALLOWLIST** — default `BTCUSD`. Only these symbols may open
+  live trades. BTCUSD is the only durable edge in 7 weeks of live data
+  (17 trades, 14 wins, +$1,482; everything else combined: -$3,719 — the
+  3 forex crosses added in October flipped straight to -$700). Data
+  feeds still cover ALL pool symbols, so paused names keep learning and
+  can be re-admitted later. Set empty to trade all pools again.
 - **DRY_RUN=true** — leave it. Seriously.
 
 ## 5. Start the infrastructure

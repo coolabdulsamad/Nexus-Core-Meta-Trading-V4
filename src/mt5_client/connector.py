@@ -514,35 +514,63 @@ class MT5Connector:
         filling = self._filling_mode(broker)
         all_ok = True
         for pos in open_pos:
-            vol = min(lots, pos["volume"]) if lots else pos["volume"]
-            vol = self._round_volume(self.symbol_specs(symbol), vol) or pos["volume"]
-            tick = m.symbol_info_tick(broker)
-            if tick is None:
-                return False
-            close_type = m.ORDER_TYPE_SELL if pos["side"] == "LONG" else m.ORDER_TYPE_BUY
-            price = float(tick.bid if pos["side"] == "LONG" else tick.ask)
-            request = {
-                "action": m.TRADE_ACTION_DEAL,
-                "symbol": broker,
-                "volume": float(vol),
-                "type": close_type,
-                "price": price,
-                "deviation": config.DEVIATION_POINTS,
-                "magic": self.magic_for(symbol),
-                "comment": comment[:31],
-                "type_time": m.ORDER_TIME_GTC,
-                "type_filling": filling,
-            }
-            if self._hedging:
-                request["position"] = pos["ticket"]
-            result = m.order_send(request)
-            ok = bool(result and result.retcode in (m.TRADE_RETCODE_DONE, m.TRADE_RETCODE_PLACED))
-            if ok:
-                logger.info(f"{symbol} closed {vol} lots ({comment}) @ {result.price}")
+            if lots is None:
+                # FULL close: use the broker's own volume verbatim. Floor-
+                # rounding it leaves dust (0.58 -> 0.57 because 0.58/0.01
+                # == 57.999... in float) - the dust WAS the 2026-10-19
+                # residual that got re-adopted and double-journaled.
+                vol = pos["volume"]
             else:
-                all_ok = False
-                txt = RETCODE_TEXT.get(getattr(result, "retcode", 0), "?")
-                logger.error(f"{symbol} close failed: {txt} ({getattr(result, 'comment', '')})")
+                vol = min(lots, pos["volume"])
+                vol = self._round_volume(self.symbol_specs(symbol), vol) or pos["volume"]
+            close_type = m.ORDER_TYPE_SELL if pos["side"] == "LONG" else m.ORDER_TYPE_BUY
+            remaining = float(vol)
+            # IOC/RETURN fills can come back SHORT on thin liquidity
+            # (observed 2026-10-19: 0.58 BTCUSD requested, 0.57 filled; the
+            # 0.01-lot residual was re-adopted and journaled TWICE). Retry
+            # the remainder against fresh ticks; only report success when
+            # the requested volume is actually gone.
+            for _attempt in range(3):
+                tick = m.symbol_info_tick(broker)
+                if tick is None:
+                    all_ok = False
+                    break
+                price = float(tick.bid if pos["side"] == "LONG" else tick.ask)
+                request = {
+                    "action": m.TRADE_ACTION_DEAL,
+                    "symbol": broker,
+                    "volume": float(remaining),
+                    "type": close_type,
+                    "price": price,
+                    "deviation": config.DEVIATION_POINTS,
+                    "magic": self.magic_for(symbol),
+                    "comment": comment[:31],
+                    "type_time": m.ORDER_TIME_GTC,
+                    "type_filling": filling,
+                }
+                if self._hedging:
+                    request["position"] = pos["ticket"]
+                result = m.order_send(request)
+                ok = bool(result and result.retcode in (m.TRADE_RETCODE_DONE, m.TRADE_RETCODE_PLACED))
+                if not ok:
+                    all_ok = False
+                    txt = RETCODE_TEXT.get(getattr(result, "retcode", 0), "?")
+                    logger.error(f"{symbol} close failed: {txt} ({getattr(result, 'comment', '')})")
+                    break
+                filled = float(getattr(result, "volume", 0.0) or 0.0)
+                if filled <= 0:
+                    # retcode DONE but no volume reported: trust the retcode,
+                    # never blind-retry (a retry on a full fill would REVERSE
+                    # the position in netting mode)
+                    filled = remaining
+                logger.info(f"{symbol} closed {filled} lots ({comment}) @ {result.price}")
+                remaining = round(remaining - filled, 8)
+                if remaining <= 0:
+                    break
+                logger.warning(f"{symbol}: short fill ({filled}/{vol} lots) - "
+                               f"retrying remaining {remaining}")
+            if remaining > 0:
+                all_ok = False     # caller keeps the state and retries next cycle
         return all_ok
 
     # ------------------------------------------------------------------

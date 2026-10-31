@@ -54,8 +54,21 @@ def estimate_pnl(pos: ManagedPosition, exit_price: float,
 
 def finalize_close(state: dict, pos: ManagedPosition, *, exit_price: float,
                    exit_time: datetime, reason: str, pnl: float) -> None:
-    """The single close workflow. Idempotent-ish: safe to call once per
-    position removal; journal_close no-ops when the row is already closed."""
+    """The single close workflow. Strictly once per ticket: a short fill
+    can leave a residual that is re-adopted and closed AGAIN (observed
+    2026-10-19: BTCUSD flip_exit left 0.01 lots, residual re-adopted,
+    swept by daily_target -> a phantom second close with r=+7.78 polluted
+    the perf scorecard and day realized_pnl). closed_tickets makes the
+    second pass a no-op beyond forgetting the position."""
+    closed = state.setdefault("closed_tickets", [])
+    if int(pos.ticket) in closed:
+        state["positions"].pop(str(pos.ticket), None)
+        logger.warning(f"ticket {pos.ticket}: close already recorded "
+                       f"({reason}) - skipping duplicate finalize")
+        return
+    closed.append(int(pos.ticket))
+    del closed[:-500]                     # bounded; tickets are unique forever
+
     r_multiple = pnl / pos.risk_usd if pos.risk_usd > 0 else 0.0
     journal_close(symbol=pos.symbol, ticket=pos.ticket, exit_time=exit_time,
                   exit_price=exit_price, pnl=round(pnl, 2),
@@ -214,9 +227,17 @@ def reconcile(state: dict, connector, *, atr_for: Callable[[str], float],
 
     # ---- 2. broker positions state doesn't know -> adopt -----------------
     if config.ADOPT_BROKER_POSITIONS:
+        closed_tickets = set(state.get("closed_tickets") or [])
         for ticket, bp in broker_by_ticket.items():
             if str(ticket) in state["positions"]:
                 continue
+            if ticket in closed_tickets:
+                # residual of a close we already journaled (short fill).
+                # Keep it MANAGED (its SL and the next close-all still
+                # cover it) but never re-journal it: finalize_close no-ops
+                # on tickets in closed_tickets.
+                logger.warning(f"re-managing residual of closed ticket "
+                               f"{ticket} ({bp['symbol']} {bp['volume']} lots)")
             canonical = reverse_map.get(bp["symbol"], bp["symbol"])
             asset_class = connector.classify_asset(canonical)
             atr = 0.0

@@ -428,7 +428,10 @@ check("loss-limit close-all uses daily_loss_limit reason",
 print("\n=== 8. target close-out recheck (the +161.33 shortfall) ===")
 # Sep 28: triggered at +200.81 floating, banked +161.33, day locked short
 # of target and unable to trade. The lock must release when the banked
-# amount lands below the target.
+# amount lands below the target. (Scenario pins the $200 target it
+# reproduces; the shipped default is now $100.)
+_saved_target = config.DAILY_PROFIT_TARGET_USD
+config.DAILY_PROFIT_TARGET_USD = 200.0
 t5 = LT.LiveTrader.__new__(LT.LiveTrader)
 t5.state = default_state()
 t5.state["day"].update(date=NOW.date().isoformat(), login="1302124677",
@@ -460,6 +463,7 @@ config.DAILY_TARGET_RECHECK_AFTER_CLOSE = False
 released = t5._recheck_target_lock({"equity": 98552.76})
 check("recheck disabled -> stays locked", released is False)
 config.DAILY_TARGET_RECHECK_AFTER_CLOSE = True
+config.DAILY_PROFIT_TARGET_USD = _saved_target
 
 print("\n=== 9. trade allowlist + weekend-stale tick bound ===")
 # 2026-10-04 decision: 3 weeks of live evidence (97 trades, -$2,073) showed
@@ -517,6 +521,103 @@ class ConnEdge6:
 t6.connector = ConnEdge6()
 t6._refresh_broker_offset(NOW)
 check("legit +3h XM offset still accepted", t6._broker_offset_h == 3.0)
+
+print("\n=== 10. short-fill residual + double-close idempotency ===")
+# 2026-10-19 live bug: BTCUSD flip_exit requested 0.58 lots, broker filled
+# 0.57 (IOC short fill), the 0.01 residual was re-adopted and closed AGAIN
+# at daily_target -> phantom r=+7.78 polluted the perf scorecard and day
+# counters. Two fixes: close_position retries the remainder, and
+# finalize_close is strictly once-per-ticket via state["closed_tickets"].
+import MetaTrader5 as _mt5stub
+_mt5stub.TRADE_RETCODE_PLACED = 10010
+
+def _close_connector(fills, broker_pos):
+    """MT5Connector with scripted order_send fills. fills = list of
+    (retcode, volume) returned in order."""
+    c = MT5Connector.__new__(MT5Connector)
+    c.connected = True
+    c._hedging = True
+    c._filling_cache = {}
+    c._symbol_map = {"BTCUSD": "BTCUSD"}
+    calls = []
+    sent = list(fills)
+    class Res:
+        def __init__(self, retcode, volume):
+            self.retcode, self.volume, self.price = retcode, volume, 100.0
+            self.comment = ""
+    def order_send(req):
+        calls.append(req["volume"])
+        rc, v = sent.pop(0) if sent else (_mt5stub.TRADE_RETCODE_DONE, req["volume"])
+        return Res(rc, v)
+    _mt5stub.order_send = order_send
+    _mt5stub.symbol_info_tick = lambda b: SimpleNamespace(bid=99.0, ask=100.0)
+    c._require = lambda: _mt5stub
+    c.resolve_symbol = lambda s: "BTCUSD"
+    c.positions = lambda ours_only=True: list(broker_pos)
+    c.symbol_specs = lambda s: {"volume_step": 0.01, "volume_min": 0.01,
+                                "volume_max": 100.0}
+    c.magic_for = lambda s: 860001
+    c._filling_mode = lambda b: _mt5stub.ORDER_FILLING_IOC
+    return c, calls
+
+_btc_pos = [{"ticket": 555, "symbol": "BTCUSD", "side": "LONG",
+             "volume": 1.0, "entry_price": 90.0, "sl": 80.0, "tp": 110.0,
+             "time": NOW}]
+
+# full close must request the broker's exact volume (no floor-round dust)
+c, calls = _close_connector([(_mt5stub.TRADE_RETCODE_DONE, 1.0)], _btc_pos)
+ok = c.close_position("BTCUSD", ticket=555, comment="flip_exit")
+check("full close requests exact position volume", calls == [1.0])
+
+# short fill then remainder succeeds -> True, two order_send calls
+c, calls = _close_connector([(_mt5stub.TRADE_RETCODE_DONE, 0.9),
+                             (_mt5stub.TRADE_RETCODE_DONE, 0.1)], _btc_pos)
+ok = c.close_position("BTCUSD", ticket=555, comment="flip_exit")
+check("short fill retried until flat -> True", ok is True)
+check("two close requests (1.0 then 0.1)", calls == [1.0, 0.1])
+
+# persistent short fills -> False so the trader keeps state and retries
+c, calls = _close_connector([(_mt5stub.TRADE_RETCODE_DONE, 0.01),
+                             (_mt5stub.TRADE_RETCODE_DONE, 0.01),
+                             (_mt5stub.TRADE_RETCODE_DONE, 0.01)], _btc_pos)
+ok = c.close_position("BTCUSD", ticket=555, comment="flip_exit")
+check("never flat after 3 attempts -> False (state kept)", ok is False)
+
+# hard failure -> False
+c, calls = _close_connector([(10013, 0.0)], _btc_pos)
+ok = c.close_position("BTCUSD", ticket=555, comment="flip_exit")
+check("order rejected -> False", ok is False)
+
+# finalize_close is strictly once per ticket
+st7 = default_state()
+pdup = ManagedPosition(ticket=555, symbol="BTCUSD", asset_class="crypto",
+                       side="LONG", entry_price=90.0,
+                       entry_time=state_mod.iso(NOW), initial_volume=0.58,
+                       volume=0.58, atr=5.0, sl=80.0, tp=110.0,
+                       peak_price=95.0, trough_price=90.0,
+                       risk_usd=100.0, dry_run=False)
+st7["positions"]["555"] = pdup.to_dict()
+finalize_close(st7, pdup, exit_price=95.0, exit_time=NOW,
+               reason="flip_exit", pnl=52.90)
+perf_rows_after_first = len(st7["perf"]["BTCUSD"])
+# residual re-adopted and closed again -> must NOT double-record
+resid = ManagedPosition(ticket=555, symbol="BTCUSD", asset_class="crypto",
+                        side="LONG", entry_price=90.0,
+                        entry_time=state_mod.iso(NOW), initial_volume=0.01,
+                        volume=0.01, atr=5.0, sl=80.0, tp=110.0,
+                        peak_price=96.0, trough_price=90.0,
+                        risk_usd=2.0, dry_run=False)
+st7["positions"]["555"] = resid.to_dict()
+finalize_close(st7, resid, exit_price=96.0, exit_time=NOW,
+               reason="daily_target", pnl=52.20)
+check("ticket recorded in closed_tickets", 555 in st7["closed_tickets"])
+check("second finalize adds no perf row",
+      len(st7["perf"]["BTCUSD"]) == perf_rows_after_first == 1)
+check("day closed_count not double-counted",
+      st7["day"]["closed_count"] == 1)
+check("day realized_pnl counted once",
+      abs(st7["day"]["realized_pnl"] - 52.90) < 0.01)
+check("residual still removed from state", "555" not in st7["positions"])
 
 print("\n============================================================")
 print(f"RESULT: {PASS} passed, {FAIL} failed")

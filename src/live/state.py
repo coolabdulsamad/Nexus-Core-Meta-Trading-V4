@@ -42,6 +42,13 @@ def default_state() -> dict:
         # symbol -> [[iso ts, r_multiple], ...] rolling scorecard for the
         # performance gate (risk_engine.symbol_perf_verdict)
         "perf": {},
+        # int broker tickets whose close was ALREADY journaled/scored.
+        # Guards against double-processing when a short fill leaves a
+        # residual that gets re-adopted and closed again (observed
+        # 2026-10-19: ticket closed at flip_exit, 0.01-lot residual
+        # re-adopted, closed again at daily_target -> phantom r=+7.78
+        # polluted the perf scorecard and day counters).
+        "closed_tickets": [],
         # ---- daily guards (refreshed at 00:00 UTC) ----
         "day": {
             "date": None,             # "YYYY-MM-DD" (UTC) the anchors belong to

@@ -210,6 +210,24 @@ positive, we tune in Phase 7 before ever discussing live money.
 >   close-out *banks* less than the target (slippage), the lock releases
 >   and trading resumes (Sep 28: triggered +$200.81, banked +$161.33).
 > Hotfix suite now 49/49.
+>
+> **Update (2026-11-01):** October autopsy (44 deduped closes, −$736) —
+> the Oct-04 allowlist stopped the random-symbol bleeding (post-Oct-04:
+> −$56 vs −$685 the week before) but the 3 forex crosses flipped hard
+> (NZDCAD −$295, EURAUD −$227, AUDUSD −$177) while **BTCUSD made +$632
+> the same month**. Full 7-week record: BTCUSD 17t/14w **+$1,482** vs
+> everything-else 106t **−$3,719**. The verdict is concentration, not
+> more indicators:
+> - **BTCUSD-only universe** (`TRADE_ALLOWLIST=BTCUSD` default).
+> - **Guards recalibrated**: target $200→**$100** (bank small consistent
+>   days — hit 6x in October), loss limit $400→**$200** (2:1 day ratio).
+> - **Residual double-close bug fixed** — full closes requested the
+>   float-floor-rounded volume (0.58→0.57), leaving 0.01-lot dust that
+>   was re-adopted and journaled TWICE (phantom r=+7.78 polluted the
+>   perf scorecard; 7 tickets affected, incl. BTCUSD itself). Full
+>   closes now send the broker's exact volume, short fills retry the
+>   remainder, and `finalize_close` is strictly once-per-ticket via
+>   `state["closed_tickets"]`. Hotfix suite 59/59.
 
 Steps:
 1. `src/live/live_trader.py` — main loop on the hourly bar close:

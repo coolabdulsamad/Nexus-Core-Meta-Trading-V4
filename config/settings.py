@@ -110,19 +110,20 @@ class GlobalConfig:
     # Data pump / backfill / memory keep running for ALL pools either way,
     # so paused symbols keep learning and can be re-admitted later.
     #
-    # 2026-10-04 decision, 3 weeks of live evidence (97 trades, -$2,073):
-    #   BTCUSD   7/7 wins, +$975.88  <- the only symbol with a perfect record
-    #   AUDUSD   7 trades, 5 wins,  +$66.21
-    #   EURAUD   5 trades, 4 wins,  +$54.87
-    #   NZDCAD   5 trades, 4 wins,  +$48.21
-    #   ... EVERYTHING else combined: -$3,049 over 90 trades. ETHUSD turned
-    #   negative (-$97.51, last trade -$387) - on probation, not allowed.
-    # Override in .env as a comma list, e.g. TRADE_ALLOWLIST=BTCUSD
-    # (BTCUSD only) or TRADE_ALLOWLIST= (empty = back to all pools).
+    # 2026-11-01 decision, FULL live record (7 weeks, 123 deduped closes):
+    #   BTCUSD        17 trades, 14 wins, +$1,482.13  <- the only durable edge
+    #   EVERYTHING else: 106 trades, 51 wins, -$3,718.82
+    # October autopsy: the Oct-04 4-symbol allowlist stopped the random
+    # bleeding, but the 3 forex crosses flipped negative hard
+    # (NZDCAD -$295, EURAUD -$227, AUDUSD -$177 in Oct) while BTCUSD made
+    # +$631.87 the same month. Their September "+$169 combined" was never
+    # a real edge. Concentrate on the one symbol that pays.
+    # Override in .env as a comma list, e.g. TRADE_ALLOWLIST=BTCUSD,AUDUSD
+    # or TRADE_ALLOWLIST= (empty = back to all pools).
     TRADE_ALLOWLIST = [s.strip().upper()
                        for s in os.getenv(
                            "TRADE_ALLOWLIST",
-                           "BTCUSD,AUDUSD,EURAUD,NZDCAD").split(",")
+                           "BTCUSD").split(",")
                        if s.strip()]
 
     # ----- Broker naming aliases -----
@@ -326,14 +327,20 @@ class GlobalConfig:
     DAILY_TARGET_LOCK_BREAKEVEN = True
     # USD guards (the ones the operator actually sets; env-overridable).
     # Measured on EQUITY vs the day's start equity, so floating profit counts.
-    DAILY_PROFIT_TARGET_USD = float(os.getenv("DAILY_PROFIT_TARGET_USD", "200"))
+    # 2026-11-01: target lowered 200 -> 100 (operator preference: bank small,
+    # CONSISTENT green days rather than swinging for bigger ones; on the
+    # BTCUSD-only book a +$100 day is the common case, hit 6x in October).
+    DAILY_PROFIT_TARGET_USD = float(os.getenv("DAILY_PROFIT_TARGET_USD", "100"))
     DAILY_TARGET_CLOSE_ALL = True     # target hit -> CLOSE EVERYTHING, done for the day
     # ... but if the close-out LANDS below the target (slippage between the
     # floating trigger and the fills: Sep 28 triggered at +$200.81, banked
     # +$161.33), release the lock and keep trading until +target is actually
     # banked - otherwise the day ends short AND locked, the worst of both
     DAILY_TARGET_RECHECK_AFTER_CLOSE = True
-    DAILY_LOSS_LIMIT_USD = float(os.getenv("DAILY_LOSS_LIMIT_USD", "400"))  # 0 = off
+    # 2026-11-01: 400 -> 200 to keep the day-level ratio sane against the
+    # $100 target: one bad day costs 2 good days, not 4. BTCUSD's worst
+    # observed days were -$227 / -$268, so $200 still caps real damage.
+    DAILY_LOSS_LIMIT_USD = float(os.getenv("DAILY_LOSS_LIMIT_USD", "200"))  # 0 = off
     # loss limit hit -> CLOSE EVERYTHING too: the day is capped at the limit
     # instead of bleeding on with entries blocked (Sep 14 evidence: positions
     # kept open after the limit lost another -$260; day ended -$745)
