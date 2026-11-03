@@ -195,8 +195,23 @@ class GlobalConfig:
                                       # 0.75 - it strangled tight-stop forex to
                                       # ~$20 R while crypto carried full risk)
     NOTIONAL_CAP_ABS = 75000          # absolute $ cap per position
-    MAX_TRADE_RISK_PCT_OF_EQUITY = 0.005  # hard ceiling: one trade never risks
-                                      # more than 0.5% of equity, any class
+
+    # ----- LIVE position sizing (2026-11-02, user-approved) -----
+    # Live entries size directly in % of EQUITY via live_risk_pct() (the
+    # backtester keeps the per-symbol slice ladder above for comparability).
+    # Rationale: on the $10k November account the slice ladder gave only
+    # ~0.4% risk ($40), so even a +1R win could never reach the $100 daily
+    # profit lock. Ladder: STRONG 1% / MEDIUM 0.5% / WEAK 0.25% of equity,
+    # so one +1R winner ~= the $100 daily target and two -1R losses = the
+    # $200 daily loss limit (the 2:1 day ratio stays intact).
+    LIVE_RISK_PCT_STRONG = float(os.getenv("LIVE_RISK_PCT_STRONG", "0.01"))
+    LIVE_RISK_PCT_MEDIUM = 0.005
+    LIVE_RISK_PCT_WEAK = 0.0025
+    MAX_TRADE_RISK_PCT_OF_EQUITY = float(os.getenv(
+        "MAX_TRADE_RISK_PCT_OF_EQUITY", "0.01"))  # hard ceiling: one trade
+                                      # never risks more than 1% of equity,
+                                      # any class (was 0.5%; raised 2026-11-02
+                                      # with the live equity ladder above)
 
     # ----- Entry analysis gates (the Alpaca edition's post-mortems) -----
     SENTIMENT_VETO_LONG = -0.60       # sent <= this -> no LONG (extreme fear)

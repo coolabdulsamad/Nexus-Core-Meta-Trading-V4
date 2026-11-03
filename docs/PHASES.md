@@ -286,6 +286,15 @@ Steps:
 
 ---
 
+**Update (2026-11-02): live sizing moved to % of equity.** The user runs
+November on a $10k demo account; the slice ladder gave ~0.4% risk ($40),
+so no single win could ever reach the $100 daily profit lock. Live
+entries now size via `live_risk_pct(quality)`: STRONG 1% / MEDIUM 0.5% /
+WEAK 0.25% of equity, hard ceiling `MAX_TRADE_RISK_PCT_OF_EQUITY` 0.01 —
+one +1R win ≈ the $100 target, two −1R losses = the $200 loss limit
+(2:1 day ratio intact). Backtester keeps the slice ladder for
+comparability. Hotfix suite 68/68, phase5 92/92, phase4b PASS.
+
 ## Standing rules for every phase
 
 - The broker is the only truth about positions and prices.

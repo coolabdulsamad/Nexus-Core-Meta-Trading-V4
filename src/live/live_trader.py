@@ -42,7 +42,7 @@ from typing import Optional
 import pandas as pd
 
 from config.settings import config
-from src.backtester.engine import (_quality_floor, _risk_pct, _session_ok,
+from src.backtester.engine import (_quality_floor, _session_ok,
                                    prepare_frame)
 from src.ingestion.indicator_calculator import calculate_all_indicators
 from src.live.journal import journal_open
@@ -50,8 +50,9 @@ from src.live.position_manager import (CLOSE_ALL, CLOSE_VOLUME, SET_SL,
                                        ManagedPosition, evaluate)
 from src.live.reconciler import estimate_pnl, finalize_close, reconcile
 from src.live.risk_engine import (RiskEngine, currency_exposure,
-                                  entries_allowed, position_risk_usd,
-                                  refresh_daily_guards, symbol_perf_verdict)
+                                  entries_allowed, live_risk_pct,
+                                  position_risk_usd, refresh_daily_guards,
+                                  symbol_perf_verdict)
 from src.live.state import iso, load_state, now_utc, parse_iso, save_state
 from src.memory.meta_learner import Brain
 from src.mt5_client.connector import MT5Connector
@@ -428,7 +429,12 @@ class LiveTrader:
         s = 1 if side == "LONG" else -1
         equity = float(account.get("equity") or 0.0)
         slice_cap = min(config.CAPITAL_PER_SYMBOL, equity * config.SLICE_PCT_OF_EQUITY)
-        risk_usd = slice_cap * _risk_pct(quality)
+        # 2026-11-02 (user-approved): live sizes in % of EQUITY directly.
+        # The backtester's slice ladder strangled the 1-symbol November book
+        # to ~0.4% risk ($40 on $10k) - a +1R win could never reach the $100
+        # daily profit lock. Now STRONG quality = 1% of equity ($100 = 1R =
+        # the daily target); two -1R losses = the $200 daily loss limit.
+        risk_usd = equity * live_risk_pct(quality)
         # hard ceiling: one trade never risks more than X% of equity
         risk_usd = min(risk_usd, config.MAX_TRADE_RISK_PCT_OF_EQUITY * equity)
         stop_dist = config.STOP_ATR_MULT * atr

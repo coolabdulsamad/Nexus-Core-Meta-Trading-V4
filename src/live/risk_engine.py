@@ -29,6 +29,19 @@ from src.utils.logger import setup_logger
 logger = setup_logger("RiskEngine", "logs/live.log")
 
 
+def live_risk_pct(quality: float) -> float:
+    """2026-11-02 (user-approved): live entries size in % of EQUITY directly;
+    the backtester keeps the per-symbol slice ladder for comparability.
+    STRONG 1% / MEDIUM 0.5% / WEAK 0.25%, so on the $10k November account
+    one +1R win ~= the $100 daily profit target and two -1R losses = the
+    $200 daily loss limit (2:1 day ratio intact)."""
+    if quality >= config.QUALITY_STRONG:
+        return config.LIVE_RISK_PCT_STRONG
+    if quality >= config.QUALITY_MEDIUM:
+        return config.LIVE_RISK_PCT_MEDIUM
+    return config.LIVE_RISK_PCT_WEAK
+
+
 def position_risk_usd(volume_lots: float, stop_dist_price: float,
                       specs: dict) -> float:
     """Account-currency loss if the stop fills: lots x ticks x tick_value."""

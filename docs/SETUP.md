@@ -89,6 +89,14 @@ Fill in:
   block new entries and let open trades run their SL/TP).
 - **Daily guards check every 15s** (`GUARD_CHECK_SECONDS`) — they act
   within seconds of the equity crossing, not at the next minute boundary.
+- **LIVE_RISK_PCT_STRONG** — default `0.01` (1% of equity per STRONG
+  signal; MEDIUM 0.5% / WEAK 0.25% via `LIVE_RISK_PCT_MEDIUM/WEAK` in
+  `config/settings.py`). Set 2026-11-02 (user-approved) so that on a $10k
+  account one +1R win ≈ the $100 daily target and two −1R losses = the
+  $200 daily loss limit. The hard ceiling `MAX_TRADE_RISK_PCT_OF_EQUITY`
+  (default `0.01`) still applies to every trade. The backtester keeps the
+  older per-symbol slice ladder for comparability — this ladder is
+  live-only.
 - **TRADE_ALLOWLIST** — default `BTCUSD`. Only these symbols may open
   live trades. BTCUSD is the only durable edge in 7 weeks of live data
   (17 trades, 14 wins, +$1,482; everything else combined: -$3,719 — the

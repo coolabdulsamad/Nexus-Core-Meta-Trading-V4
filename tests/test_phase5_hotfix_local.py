@@ -619,6 +619,29 @@ check("day realized_pnl counted once",
       abs(st7["day"]["realized_pnl"] - 52.90) < 0.01)
 check("residual still removed from state", "555" not in st7["positions"])
 
+# ---- 11) live sizing ladder (2026-11-02, user-approved) -------------------
+# Live entries size in % of EQUITY via live_risk_pct: STRONG 1% so one +1R
+# win ~= the $100 daily target on the $10k account; -2R = the $200 limit.
+print("\n--- 11) live equity sizing ladder ---")
+from src.live.risk_engine import live_risk_pct
+check("ladder: STRONG = 1% of equity", live_risk_pct(0.60) == 0.01)
+check("ladder: MEDIUM = 0.5% of equity", live_risk_pct(0.40) == 0.005)
+check("ladder: WEAK = 0.25% of equity", live_risk_pct(0.26) == 0.0025)
+check("ladder: STRONG boundary inclusive",
+      live_risk_pct(config.QUALITY_STRONG) == config.LIVE_RISK_PCT_STRONG)
+check("ladder: MEDIUM boundary inclusive",
+      live_risk_pct(config.QUALITY_MEDIUM) == config.LIVE_RISK_PCT_MEDIUM)
+check("hard ceiling raised to 1%",
+      config.MAX_TRADE_RISK_PCT_OF_EQUITY == 0.01)
+# the arithmetic the user approved: on $10k, 1R = $100 = daily target,
+# two full losses = $200 = daily loss limit
+check("1R on $10k == $100 daily target",
+      10000 * live_risk_pct(0.60) == 100.0)
+check("-2R on $10k == $200 daily loss limit",
+      2 * 10000 * live_risk_pct(0.60) == 200.0)
+check("backtester slice ladder untouched",
+      config.RISK_PCT_STRONG == 0.020 and config.SLICE_PCT_OF_EQUITY == 0.20)
+
 print("\n============================================================")
 print(f"RESULT: {PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)
