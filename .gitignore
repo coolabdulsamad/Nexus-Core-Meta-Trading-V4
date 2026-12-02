@@ -2,6 +2,7 @@
 .env
 *.pem
 *.key
+accounts.json
 
 # Python
 __pycache__/

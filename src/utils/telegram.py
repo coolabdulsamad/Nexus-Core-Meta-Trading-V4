@@ -23,6 +23,10 @@ ICONS = {
 
 def send_telegram(message, kind: str = 'info'):
     icon = ICONS.get(kind, '')
+    # 2026-12-02 multi-account: every message carries the instance name so
+    # one Telegram chat can host N accounts without confusion.
+    if config.ACCOUNT_NAME and not str(message).startswith(f"[{config.ACCOUNT_NAME}]"):
+        message = f"[{config.ACCOUNT_NAME}] {message}"
     text = f"{icon} {message}" if icon and not message.startswith(icon) else message
 
     if not (config.TELEGRAM_BOT_TOKEN and config.TELEGRAM_CHAT_ID):

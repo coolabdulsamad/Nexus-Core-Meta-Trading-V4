@@ -82,21 +82,25 @@ Fill in:
   actually banked (`DAILY_TARGET_RECHECK_AFTER_CLOSE` in
   `config/settings.py`). Set `0` to disable the USD target (the
   percentage target still applies).
-- **DAILY_LOSS_LIMIT_USD** — default `200` (2x the target, so one bad day
-  costs two good days, not four). Same idea on the downside: when equity
-  is down this much, all positions are closed and the day is halted
-  (`DAILY_LOSS_CLOSE_ALL` in `config/settings.py`; set it `False` to only
-  block new entries and let open trades run their SL/TP).
+- **DAILY_LOSS_LIMIT_USD** — default `400` (2x the target, so one bad day
+  costs two good days, not four; raised 2026-12-02 with the move to 2%
+  risk — two full −1R losses now equal the limit). Same idea on the
+  downside: when equity is down this much, all positions are closed and
+  the day is halted (`DAILY_LOSS_CLOSE_ALL` in `config/settings.py`; set
+  it `False` to only block new entries and let open trades run their
+  SL/TP).
 - **Daily guards check every 15s** (`GUARD_CHECK_SECONDS`) — they act
   within seconds of the equity crossing, not at the next minute boundary.
-- **LIVE_RISK_PCT_STRONG** — default `0.01` (1% of equity per STRONG
-  signal; MEDIUM 0.5% / WEAK 0.25% via `LIVE_RISK_PCT_MEDIUM/WEAK` in
-  `config/settings.py`). Set 2026-11-02 (user-approved) so that on a $10k
-  account one +1R win ≈ the $100 daily target and two −1R losses = the
-  $200 daily loss limit. The hard ceiling `MAX_TRADE_RISK_PCT_OF_EQUITY`
-  (default `0.01`) still applies to every trade. The backtester keeps the
-  older per-symbol slice ladder for comparability — this ladder is
-  live-only.
+- **LIVE_RISK_PCT_STRONG** — default `0.02` (2% of equity per STRONG
+  signal; MEDIUM 1% / WEAK 0.5% via `LIVE_RISK_PCT_MEDIUM/WEAK` in
+  `config/settings.py`). Raised 1% → 2% on 2026-12-02 (user-approved)
+  after November's proof (9 trades, 7W/2L, +2.24R, worst drawdown
+  −0.40R): one +1R win = $200 = 2× the $100 daily target and two −1R
+  losses = the $400 daily loss limit. The hard ceiling
+  `MAX_TRADE_RISK_PCT_OF_EQUITY` (default `0.02`) still applies to every
+  trade. The backtester keeps the older per-symbol slice ladder for
+  comparability — this ladder is live-only. **Do not raise past 2%
+  without a much larger live sample.**
 - **TRADE_ALLOWLIST** — default `BTCUSD`. Only these symbols may open
   live trades. BTCUSD is the only durable edge in 7 weeks of live data
   (17 trades, 14 wins, +$1,482; everything else combined: -$3,719 — the
@@ -533,7 +537,36 @@ python -m src.backtester.run_backtest      # Phase 4
 python scripts/sweep_configs.py --collect --months 24   # Phase 4b: once
 python scripts/sweep_configs.py --eval --months 24      # Phase 4b: anytime
 python -m src.live.live_trader             # Phase 5: the actual bot
+python scripts/run_accounts.py             # Phase 5+: multi-account runner
 ```
+
+## 13. Multi-account (scale profits by adding accounts, not risk)
+
+The safe way to multiply profit: N accounts × the same 1–2% rules = N×
+profit with **identical risk per account**. Never multiply risk per trade
+instead — that multiplies the chance of blowing up.
+
+1. **Install one MT5 terminal per account.** Copy your MT5 folder to
+   e.g. `C:\MT5\acc1`, `C:\MT5\acc2`, … Launch each, log it into its own
+   account, enable the green **Algo Trading** button, close it.
+2. **Create `accounts.json`** in the repo root (copy
+   `accounts.example.json`). It is git-ignored — never commit passwords.
+   Each entry: `name`, `login`, `password`, `server`, `terminal_path`.
+3. **Start everything with one command:**
+   ```powershell
+   python scripts/run_accounts.py
+   ```
+   The runner spawns one bot per account with its own state file
+   (`state\<name>.json`), its own logs (`logs\<name>\`), and Telegram
+   messages prefixed `[name]`. If a child crashes it is relaunched with
+   backoff; Ctrl+C stops all of them.
+4. **Roll out gradually:** 2 accounts for the first week, then add more.
+   Each terminal uses ~0.5–1 GB RAM — realistically 3–5 accounts per PC,
+   or move to a small VPS for 10.
+5. Each account still gets its own XM demo/real account and its own
+   equity; the daily $100 target / $400 limit apply **per account**, so
+   10 accounts at November's pace ≈ 10 × the monthly profit at the same
+   discipline.
 
 ## Troubleshooting
 

@@ -619,28 +619,75 @@ check("day realized_pnl counted once",
       abs(st7["day"]["realized_pnl"] - 52.90) < 0.01)
 check("residual still removed from state", "555" not in st7["positions"])
 
-# ---- 11) live sizing ladder (2026-11-02, user-approved) -------------------
-# Live entries size in % of EQUITY via live_risk_pct: STRONG 1% so one +1R
-# win ~= the $100 daily target on the $10k account; -2R = the $200 limit.
+# ---- 11) live sizing ladder (2026-12-02: 2%, user-approved) ---------------
+# Live entries size in % of EQUITY via live_risk_pct: STRONG 2% after
+# November's proof (9 trades, 7W/2L, +2.24R, worst DD -0.40R); two -1R
+# losses = the $400 daily loss limit (2:1 day ratio intact).
 print("\n--- 11) live equity sizing ladder ---")
 from src.live.risk_engine import live_risk_pct
-check("ladder: STRONG = 1% of equity", live_risk_pct(0.60) == 0.01)
-check("ladder: MEDIUM = 0.5% of equity", live_risk_pct(0.40) == 0.005)
-check("ladder: WEAK = 0.25% of equity", live_risk_pct(0.26) == 0.0025)
+check("ladder: STRONG = 2% of equity", live_risk_pct(0.60) == 0.02)
+check("ladder: MEDIUM = 1% of equity", live_risk_pct(0.40) == 0.01)
+check("ladder: WEAK = 0.5% of equity", live_risk_pct(0.26) == 0.005)
 check("ladder: STRONG boundary inclusive",
       live_risk_pct(config.QUALITY_STRONG) == config.LIVE_RISK_PCT_STRONG)
 check("ladder: MEDIUM boundary inclusive",
       live_risk_pct(config.QUALITY_MEDIUM) == config.LIVE_RISK_PCT_MEDIUM)
-check("hard ceiling raised to 1%",
-      config.MAX_TRADE_RISK_PCT_OF_EQUITY == 0.01)
-# the arithmetic the user approved: on $10k, 1R = $100 = daily target,
-# two full losses = $200 = daily loss limit
-check("1R on $10k == $100 daily target",
-      10000 * live_risk_pct(0.60) == 100.0)
-check("-2R on $10k == $200 daily loss limit",
-      2 * 10000 * live_risk_pct(0.60) == 200.0)
+check("hard ceiling raised to 2%",
+      config.MAX_TRADE_RISK_PCT_OF_EQUITY == 0.02)
+# the arithmetic the user approved: on $10k, 1R = $200 = 2x daily target,
+# two full losses = $400 = daily loss limit
+check("1R on $10k == 2x $100 daily target",
+      10000 * live_risk_pct(0.60) == 200.0)
+check("-2R on $10k == $400 daily loss limit",
+      2 * 10000 * live_risk_pct(0.60) == 400.0
+      and config.DAILY_LOSS_LIMIT_USD == 400.0)
 check("backtester slice ladder untouched",
       config.RISK_PCT_STRONG == 0.020 and config.SLICE_PCT_OF_EQUITY == 0.20)
+
+# ---- 12) multi-account runner (2026-12-02) --------------------------------
+print("\n--- 12) multi-account runner ---")
+import scripts.run_accounts as ra
+_accs = ra.load_accounts(ROOT / "accounts.example.json")
+check("example file parses, only enabled returned",
+      [a["name"] for a in _accs] == ["acc1"])
+_env = ra.child_env(_accs[0], base_env={"PATH": "x"})
+check("child env: account name", _env["ACCOUNT_NAME"] == "acc1")
+check("child env: per-account state",
+      _env["LIVE_STATE_PATH"].replace("\\", "/") == "state/acc1.json")
+check("child env: per-account log dir",
+      _env["NEXUS_LOG_DIR"].replace("\\", "/") == "logs/acc1")
+check("child env: mt5 login/server propagated",
+      _env["MT5_LOGIN"] == "1302124677" and _env["MT5_SERVER"] == "XMGlobal-MT5 6")
+check("child env: terminal path propagated",
+      _env["MT5_TERMINAL_PATH"].endswith("terminal64.exe"))
+import json as _json, tempfile as _tf
+def _bad(payload):
+    f = _tf.NamedTemporaryFile("w", suffix=".json", delete=False)
+    _json.dump(payload, f); f.close()
+    try:
+        ra.load_accounts(f.name)
+        return False
+    except ValueError:
+        return True
+check("runner rejects duplicate names",
+      _bad({"accounts": [{"name": "a", "login": 1, "server": "s"},
+                         {"name": "a", "login": 2, "server": "s"}]}))
+check("runner rejects missing login/server",
+      _bad({"accounts": [{"name": "a"}]}))
+check("runner rejects >1 account without terminals",
+      _bad({"accounts": [{"name": "a", "login": 1, "server": "s"},
+                         {"name": "b", "login": 2, "server": "s"}]}))
+check("runner rejects all-disabled",
+      _bad({"accounts": [{"name": "a", "login": 1, "server": "s",
+                          "terminal_path": "t", "enabled": False}]}))
+check("accounts.json is git-ignored",
+      "accounts.json" in (ROOT / ".gitignore").read_text())
+_f = _tf.NamedTemporaryFile("w", suffix=".json", delete=False)
+_json.dump({"accounts": [{"name": "solo", "login": 1, "server": "s"}]}, _f)
+_f.close()
+check("single account may omit terminal_path",
+      ra.load_accounts(_f.name)[0]["name"] == "solo")
+check("manage loop tightened to 15s", config.LIVE_MANAGE_EVERY_SECONDS == 15)
 
 print("\n============================================================")
 print(f"RESULT: {PASS} passed, {FAIL} failed")

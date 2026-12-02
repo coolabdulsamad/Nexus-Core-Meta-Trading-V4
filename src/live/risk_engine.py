@@ -30,11 +30,12 @@ logger = setup_logger("RiskEngine", "logs/live.log")
 
 
 def live_risk_pct(quality: float) -> float:
-    """2026-11-02 (user-approved): live entries size in % of EQUITY directly;
-    the backtester keeps the per-symbol slice ladder for comparability.
-    STRONG 1% / MEDIUM 0.5% / WEAK 0.25%, so on the $10k November account
-    one +1R win ~= the $100 daily profit target and two -1R losses = the
-    $200 daily loss limit (2:1 day ratio intact)."""
+    """Live entries size in % of EQUITY directly; the backtester keeps the
+    per-symbol slice ladder for comparability. STRONG 2% / MEDIUM 1% /
+    WEAK 0.5% (2026-11-02: 1% after the slice ladder under-sized the $10k
+    account; 2026-12-02: doubled after November's 7W/2L, +2.24R, -0.40R
+    max-DD proof). One +1R win = 2x the $100 daily target; two -1R losses
+    = the $400 daily loss limit (2:1 day ratio intact)."""
     if quality >= config.QUALITY_STRONG:
         return config.LIVE_RISK_PCT_STRONG
     if quality >= config.QUALITY_MEDIUM:

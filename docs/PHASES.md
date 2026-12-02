@@ -295,6 +295,18 @@ one +1R win ≈ the $100 target, two −1R losses = the $200 loss limit
 (2:1 day ratio intact). Backtester keeps the slice ladder for
 comparability. Hotfix suite 68/68, phase5 92/92, phase4b PASS.
 
+**Update (2026-12-02): scale by accounts, not by risk.** November closed
+9 trades, 7W/2L, +$154.47 (+2.24R, worst drawdown −0.40R) on the $10k
+demo. The user asked for 10× profit. Shipped: (a) live risk 1% → 2%
+(STRONG/MEDIUM/WEAK = 2%/1%/0.5% of equity; ceiling 0.02; daily loss
+limit $200 → $400, still 2:1 vs the $100 target) — the sane ceiling, not
+to be raised on a 9-trade sample; (b) multi-account runner
+`scripts/run_accounts.py` + `accounts.json` (git-ignored): one bot
+instance per account, own terminal/state/logs, Telegram prefixed
+`[name]`, crash-relaunch with backoff — 10 accounts ≈ 10× profit at
+identical per-account risk; (c) manage loop 60s → 15s for faster exits.
+Hotfix suite 81/81, phase5 92/92, phase4b PASS.
+
 ## Standing rules for every phase
 
 - The broker is the only truth about positions and prices.

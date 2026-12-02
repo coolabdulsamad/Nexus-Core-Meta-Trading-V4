@@ -196,21 +196,22 @@ class GlobalConfig:
                                       # ~$20 R while crypto carried full risk)
     NOTIONAL_CAP_ABS = 75000          # absolute $ cap per position
 
-    # ----- LIVE position sizing (2026-11-02, user-approved) -----
+    # ----- LIVE position sizing (2026-12-02: 2%, user-approved) -----
     # Live entries size directly in % of EQUITY via live_risk_pct() (the
     # backtester keeps the per-symbol slice ladder above for comparability).
-    # Rationale: on the $10k November account the slice ladder gave only
-    # ~0.4% risk ($40), so even a +1R win could never reach the $100 daily
-    # profit lock. Ladder: STRONG 1% / MEDIUM 0.5% / WEAK 0.25% of equity,
-    # so one +1R winner ~= the $100 daily target and two -1R losses = the
-    # $200 daily loss limit (the 2:1 day ratio stays intact).
-    LIVE_RISK_PCT_STRONG = float(os.getenv("LIVE_RISK_PCT_STRONG", "0.01"))
-    LIVE_RISK_PCT_MEDIUM = 0.005
-    LIVE_RISK_PCT_WEAK = 0.0025
+    # History: 2026-11-02 set 1% after the slice ladder gave only ~0.4% on
+    # the $10k account. After November's proof (9 trades, 7W/2L, +2.24R,
+    # worst drawdown -0.40R) the user approved doubling to 2%: one +1R win
+    # = $200 = 2x the $100 daily target, two -1R losses = the $400 daily
+    # loss limit (2:1 day ratio intact). This is the sane ceiling - do NOT
+    # raise past this without a much larger live sample.
+    LIVE_RISK_PCT_STRONG = float(os.getenv("LIVE_RISK_PCT_STRONG", "0.02"))
+    LIVE_RISK_PCT_MEDIUM = 0.01
+    LIVE_RISK_PCT_WEAK = 0.005
     MAX_TRADE_RISK_PCT_OF_EQUITY = float(os.getenv(
-        "MAX_TRADE_RISK_PCT_OF_EQUITY", "0.01"))  # hard ceiling: one trade
-                                      # never risks more than 1% of equity,
-                                      # any class (was 0.5%; raised 2026-11-02
+        "MAX_TRADE_RISK_PCT_OF_EQUITY", "0.02"))  # hard ceiling: one trade
+                                      # never risks more than 2% of equity,
+                                      # any class (0.5% -> 1% -> 2%, raised
                                       # with the live equity ladder above)
 
     # ----- Entry analysis gates (the Alpaca edition's post-mortems) -----
@@ -355,7 +356,10 @@ class GlobalConfig:
     # 2026-11-01: 400 -> 200 to keep the day-level ratio sane against the
     # $100 target: one bad day costs 2 good days, not 4. BTCUSD's worst
     # observed days were -$227 / -$268, so $200 still caps real damage.
-    DAILY_LOSS_LIMIT_USD = float(os.getenv("DAILY_LOSS_LIMIT_USD", "200"))  # 0 = off
+    DAILY_LOSS_LIMIT_USD = float(os.getenv("DAILY_LOSS_LIMIT_USD", "400"))  # 0 = off
+                                      # 2026-12-02: 200 -> 400 with the move
+                                      # to 2% risk/trade (two -1R losses =
+                                      # the daily limit; still 2x target)
     # loss limit hit -> CLOSE EVERYTHING too: the day is capped at the limit
     # instead of bleeding on with entries blocked (Sep 14 evidence: positions
     # kept open after the limit lost another -$260; day ended -$745)
@@ -396,7 +400,14 @@ class GlobalConfig:
     # order sending OFF. The live trader journals every decision either way.
     DRY_RUN = os.getenv("DRY_RUN", "true").strip().lower() != "false"
     LIVE_STATE_PATH = os.getenv("LIVE_STATE_PATH", "state/live_state.json")
-    LIVE_MANAGE_EVERY_SECONDS = 60    # position-management cadence (tick-based exits)
+    # Multi-account (2026-12-02): scripts/run_accounts.py spawns one bot
+    # instance per funded account. Each instance gets its own name (shown
+    # in Telegram + logs), state file and log dir via env overrides.
+    ACCOUNT_NAME = os.getenv("ACCOUNT_NAME", "")
+    LIVE_MANAGE_EVERY_SECONDS = 15    # position-management cadence (tick-based
+                                      # exits); 2026-12-02: 60 -> 15 so trails,
+                                      # flip-exits and retracement exits react
+                                      # within seconds, not a minute (user ask)
     # daily guards (equity-based) are re-evaluated THIS often - a fast crypto
     # move can cross the USD target/limit inside one 60s manage cycle, and
     # the operator asked guards to act immediately, not "within a minute"

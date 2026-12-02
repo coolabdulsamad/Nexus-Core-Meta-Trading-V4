@@ -429,11 +429,11 @@ class LiveTrader:
         s = 1 if side == "LONG" else -1
         equity = float(account.get("equity") or 0.0)
         slice_cap = min(config.CAPITAL_PER_SYMBOL, equity * config.SLICE_PCT_OF_EQUITY)
-        # 2026-11-02 (user-approved): live sizes in % of EQUITY directly.
-        # The backtester's slice ladder strangled the 1-symbol November book
-        # to ~0.4% risk ($40 on $10k) - a +1R win could never reach the $100
-        # daily profit lock. Now STRONG quality = 1% of equity ($100 = 1R =
-        # the daily target); two -1R losses = the $200 daily loss limit.
+        # Live sizes in % of EQUITY directly (2026-11-02: 1%; 2026-12-02:
+        # 2% user-approved after November's 7W/2L proof). The backtester's
+        # slice ladder strangled the 1-symbol book to ~0.4% risk ($40 on
+        # $10k). Now STRONG = 2% of equity: one +1R win = 2x the $100
+        # daily target; two -1R losses = the $400 daily loss limit.
         risk_usd = equity * live_risk_pct(quality)
         # hard ceiling: one trade never risks more than X% of equity
         risk_usd = min(risk_usd, config.MAX_TRADE_RISK_PCT_OF_EQUITY * equity)
