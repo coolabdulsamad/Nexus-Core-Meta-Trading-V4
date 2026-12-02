@@ -768,6 +768,17 @@ class LiveTrader:
             now = now_utc()
             try:
                 account = self.connector.account() or {}
+                # fleet visibility (2026-12-02): the dashboard + master
+                # digest read this snapshot from the state file; skip on a
+                # failed account() call so a stale GOOD value survives
+                if account:
+                    self.state["snapshot"] = {
+                        "ts": iso(now),
+                        "login": account.get("login"),
+                        "equity": float(account.get("equity") or 0.0),
+                        "balance": float(account.get("balance") or 0.0),
+                        "currency": account.get("currency") or "",
+                    }
                 events = refresh_daily_guards(self.state, account, now)
                 for ev in events:
                     if ev == "account_changed":

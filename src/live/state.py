@@ -68,6 +68,11 @@ def default_state() -> dict:
         "last_heartbeat": None,
         "last_maintenance_date": None,
         "last_eod_date": None,
+        # ---- fleet visibility (2026-12-02) ----
+        # latest account snapshot (login/equity/balance/currency + ts),
+        # refreshed every manage cycle; read-only consumers: the fleet
+        # dashboard (scripts/dashboard.py) and the master Telegram digest
+        "snapshot": {},
     }
 
 

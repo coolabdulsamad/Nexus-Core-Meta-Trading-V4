@@ -38,9 +38,30 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 ACCOUNTS_FILE = ROOT / "accounts.json"
 BACKOFF_START = 5
 BACKOFF_MAX = 300
+# Master Telegram digest: ONE combined message covering every account, so
+# you see the whole fleet without scanning per-account heartbeats.
+# Minutes between digests; 0 disables. First digest ~2 min after start.
+FLEET_DIGEST_MINUTES = float(os.getenv("FLEET_DIGEST_MINUTES", "60"))
+
+
+def _send_digest() -> None:
+    """Send the fleet digest. Lazy imports: a digest problem must NEVER
+    take down process supervision."""
+    try:
+        from src.live.fleet import collect_fleet, format_digest
+        from src.utils.telegram import send_telegram
+        fleet = collect_fleet(ROOT / "state")
+        if fleet:
+            send_telegram(format_digest(fleet), "report")
+            print("[runner] fleet digest sent", flush=True)
+    except Exception as exc:
+        print(f"[runner] digest failed (supervision unaffected): {exc}",
+              flush=True)
 
 
 def load_accounts(path):
@@ -153,6 +174,10 @@ def main():
 
     print(f"[runner] {len(accounts)} account instance(s) running; "
           f"Ctrl+C stops everything.", flush=True)
+    if FLEET_DIGEST_MINUTES > 0:
+        print(f"[runner] fleet digest every {FLEET_DIGEST_MINUTES:.0f} min",
+              flush=True)
+    next_digest = time.time() + 120     # let instances write state first
     try:
         while not stopping:
             time.sleep(2)
@@ -170,6 +195,9 @@ def main():
                     procs[name] = launch(acc)
                     backoff[name] = min(backoff[name] * 2, BACKOFF_MAX)
                     dead_at.pop(name, None)
+            if FLEET_DIGEST_MINUTES > 0 and time.time() >= next_digest:
+                next_digest = time.time() + FLEET_DIGEST_MINUTES * 60
+                _send_digest()
     finally:
         print("[runner] stopping all instances...", flush=True)
         for proc in procs.values():

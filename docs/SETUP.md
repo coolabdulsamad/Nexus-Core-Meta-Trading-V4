@@ -583,6 +583,31 @@ instead — that multiplies the chance of blowing up.
    10 accounts at November's pace ≈ 10 × the monthly profit at the same
    discipline.
 
+## 14. Fleet dashboard + master digest (watch every account at a glance)
+
+Both features are **read-only** — they read the `state\*.json` files the
+live instances already write; they never touch MT5 or trading.
+
+1. **Master Telegram digest.** While `scripts/run_accounts.py` runs, it
+   sends ONE combined message per interval (default 60 min,
+   `FLEET_DIGEST_MINUTES` in `.env`, 0 = off): every account's equity,
+   day PnL, open/closed counts, guard flags (TARGET LOCKED / LOSS HALT /
+   DD HALT / STALE), plus fleet totals. `STALE` means that instance has
+   not written state for 5+ minutes — check its log.
+2. **Local web dashboard.** In a second window:
+   ```powershell
+   python scripts/dashboard.py
+   ```
+   then open `http://127.0.0.1:8090`. Auto-refreshes every 10s: totals
+   bar on top, one card per account (equity, day PnL, open positions with
+   symbol/side/volume/entry, guard badges, freshness dot — green fresh,
+   yellow halted, red stale). Port via `NEXUS_DASH_PORT`. It binds to
+   localhost only and has no login — keep `NEXUS_DASH_HOST=127.0.0.1`
+   unless the machine is on a trusted, firewalled network.
+3. Each live instance also writes a `snapshot` block (equity, balance,
+   login, timestamp) into its own state file every manage cycle (~15s) —
+   that is what both viewers read.
+
 ## Troubleshooting
 
 | Symptom | Fix |

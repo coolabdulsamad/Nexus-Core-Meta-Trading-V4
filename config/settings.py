@@ -408,6 +408,13 @@ class GlobalConfig:
     # instance per funded account. Each instance gets its own name (shown
     # in Telegram + logs), state file and log dir via env overrides.
     ACCOUNT_NAME = os.getenv("ACCOUNT_NAME", "")
+    # Fleet visibility (2026-12-02): how often the multi-account runner
+    # sends ONE combined Telegram digest covering every account (minutes,
+    # 0 = off), and the local dashboard bind. Both are read-only features -
+    # they watch state files, they never touch trading.
+    FLEET_DIGEST_MINUTES = float(os.getenv("FLEET_DIGEST_MINUTES", "60"))
+    DASHBOARD_HOST = os.getenv("NEXUS_DASH_HOST", "127.0.0.1")
+    DASHBOARD_PORT = int(os.getenv("NEXUS_DASH_PORT", "8090"))
     LIVE_MANAGE_EVERY_SECONDS = 15    # position-management cadence (tick-based
                                       # exits); 2026-12-02: 60 -> 15 so trails,
                                       # flip-exits and retracement exits react

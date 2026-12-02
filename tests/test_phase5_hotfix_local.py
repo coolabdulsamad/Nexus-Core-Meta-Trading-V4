@@ -10,7 +10,7 @@ Covers the three fixes shipped after the first real demo run:
 
 Run: python tests/test_phase5_hotfix_local.py
 """
-import os, sys, types, logging, json, tempfile
+import os, sys, types, logging, json, tempfile, shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -735,6 +735,77 @@ try:
 finally:
     conn_mod.mt5, conn_mod.MT5_AVAILABLE = _old_mt5, _old_avail
     config.mt5.terminal_path, config.mt5.terminal_portable = _old_path, _old_port
+
+# ======================================================================
+print("\n--- 14) fleet visibility: state snapshot, digest, dashboard ---")
+from src.live.state import default_state
+from src.live import fleet as fleet_mod
+
+check("state schema has a snapshot key (fleet visibility)",
+      "snapshot" in default_state())
+check("config has fleet knobs",
+      config.FLEET_DIGEST_MINUTES == 60.0
+      and config.DASHBOARD_PORT == 8090
+      and config.DASHBOARD_HOST == "127.0.0.1")
+
+_dashdir = Path(tempfile.mkdtemp(prefix="nexus_fleet_"))
+_now = datetime.now(timezone.utc)
+_fresh = _now.isoformat()
+(_dashdir / "acc1.json").write_text(json.dumps({
+    "version": 1,
+    "positions": {"123": {"symbol": "BTCUSD", "side": "LONG",
+                          "volume": 0.07, "entry_price": 91000.0,
+                          "entry_time": _fresh}},
+    "day": {"date": "2026-12-02", "login": 111, "start_equity": 10000.0,
+            "start_balance": 10000.0, "closed_count": 2,
+            "realized_pnl": 55.0, "halted_loss": False,
+            "profit_lock": False},
+    "peak_equity": 10200.0, "halted_drawdown": False,
+    "last_heartbeat": _fresh,
+    "snapshot": {"ts": _fresh, "login": 111, "equity": 10150.0,
+                 "balance": 10100.0, "currency": "USD"},
+}), encoding="utf-8")
+(_dashdir / "acc2.json").write_text(json.dumps({
+    "version": 1, "positions": {},
+    "day": {"date": "2026-12-02", "login": 222, "start_equity": 10000.0,
+            "start_balance": 10000.0, "closed_count": 0,
+            "realized_pnl": 0.0, "halted_loss": True, "profit_lock": False},
+    "peak_equity": 10000.0, "halted_drawdown": False,
+    "last_heartbeat": "2020-01-01T00:00:00+00:00",   # ancient -> STALE
+    "snapshot": {"ts": "2020-01-01T00:00:00+00:00", "login": 222,
+                 "equity": 9600.0, "balance": 9600.0, "currency": "USD"},
+}), encoding="utf-8")
+(_dashdir / ".hidden.tmp.json").write_text("{}", encoding="utf-8")
+
+_fl = fleet_mod.collect_fleet(_dashdir, _now)
+check("collect_fleet finds both accounts, skips tmp files", len(_fl) == 2)
+_a1 = next(a for a in _fl if a["name"] == "acc1")
+_a2 = next(a for a in _fl if a["name"] == "acc2")
+check("acc1 summary: equity + live day pnl + open position",
+      _a1["equity"] == 10150.0 and _a1["day_pnl"] == 150.0
+      and _a1["open_count"] == 1
+      and _a1["positions"][0]["symbol"] == "BTCUSD"
+      and not _a1["stale"])
+check("acc2 summary: loss halt flag + stale detection",
+      _a2["loss_halt"] and _a2["stale"] and _a2["day_pnl"] == -400.0)
+check("legacy live_state.json maps to a friendly name",
+      fleet_mod.account_summary(_dashdir / "live_state.json")["name"] == "main")
+
+_dg = fleet_mod.format_digest(_fl, _now)
+check("digest covers every account + totals",
+      "[acc1]" in _dg and "[acc2]" in _dg
+      and "TOTAL eq $19,750" in _dg and "day -250.00" in _dg)
+check("digest surfaces halt + stale flags",
+      "LOSS HALT" in _dg and "STALE" in _dg)
+
+import scripts.dashboard as dash
+check("dashboard module imports; default bind is localhost:8090",
+      dash.HOST == "127.0.0.1" and dash.PORT == 8090)
+check("dashboard page is self-contained (auto-refresh + api fetch)",
+      "/api/fleet" in dash.PAGE and "setInterval(tick, 10000)" in dash.PAGE)
+check("runner has the fleet digest hook",
+      hasattr(ra, "_send_digest") and ra.FLEET_DIGEST_MINUTES == 60.0)
+shutil.rmtree(_dashdir, ignore_errors=True)
 
 print("\n============================================================")
 print(f"RESULT: {PASS} passed, {FAIL} failed")
