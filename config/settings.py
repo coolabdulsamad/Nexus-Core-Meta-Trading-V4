@@ -70,6 +70,10 @@ class MT5Settings(BaseModel):
     password: str = os.getenv("MT5_PASSWORD", "")
     server: str = os.getenv("MT5_SERVER", "")
     terminal_path: str = os.getenv("MT5_TERMINAL_PATH", "")  # optional explicit terminal64.exe path
+    # portable mode keeps the terminal's data inside its own install folder -
+    # REQUIRED for >1 Python-driven terminal per machine (2026-12-02 fix:
+    # without it only the first instance connects). Set "0" to opt out.
+    terminal_portable: bool = os.getenv("MT5_TERMINAL_PORTABLE", "1") != "0"
 
 
 class GlobalConfig:

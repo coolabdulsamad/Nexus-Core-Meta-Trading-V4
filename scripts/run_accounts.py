@@ -99,6 +99,18 @@ def child_env(account, base_env=None):
     return env
 
 
+def _tail_log(name: str, lines: int = 6) -> None:
+    """Print the last lines of a dead child's log so the cause is visible
+    in the runner console without opening files (2026-12-02)."""
+    log = ROOT / "logs" / name / "live.log"
+    try:
+        tail = log.read_text(encoding="utf-8", errors="replace").splitlines()
+        for ln in tail[-lines:]:
+            print(f"[runner]   {name}| {ln[:200]}", flush=True)
+    except OSError:
+        print(f"[runner]   {name}: no log at {log}", flush=True)
+
+
 def launch(account):
     env = child_env(account)
     proc = subprocess.Popen(
@@ -153,6 +165,7 @@ def main():
                     dead_at[name] = time.time()
                     print(f"[runner] {name} exited (code {proc.returncode}); "
                           f"relaunch in {backoff[name]}s", flush=True)
+                    _tail_log(name)
                 if time.time() - dead_at[name] >= backoff[name]:
                     procs[name] = launch(acc)
                     backoff[name] = min(backoff[name] * 2, BACKOFF_MAX)

@@ -78,6 +78,15 @@ class MT5Connector:
         kwargs = {}
         if config.mt5.terminal_path:
             kwargs["path"] = config.mt5.terminal_path
+            # 2026-12-02 multi-account fix: the MetaTrader5 module can only
+            # drive ONE terminal per machine UNLESS each terminal runs in
+            # portable mode (data folder inside its own install dir, not
+            # the shared %APPDATA% profile). Without this, the first bot
+            # instance connected and every other instance failed at
+            # initialize ("MT5 connection failed - cannot start").
+            # Set MT5_TERMINAL_PORTABLE=0 to opt out (single-account use).
+            if config.mt5.terminal_portable:
+                kwargs["portable"] = True
         if config.mt5.login:
             kwargs.update(login=config.mt5.login,
                           password=config.mt5.password,

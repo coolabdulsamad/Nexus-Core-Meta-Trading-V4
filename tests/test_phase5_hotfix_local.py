@@ -689,6 +689,53 @@ check("single account may omit terminal_path",
       ra.load_accounts(_f.name)[0]["name"] == "solo")
 check("manage loop tightened to 15s", config.LIVE_MANAGE_EVERY_SECONDS == 15)
 
+# ---- 13) portable mode for multi-terminal (2026-12-02) --------------------
+# The MetaTrader5 module can drive only ONE terminal per machine unless each
+# terminal launches in portable mode; without portable=True the first
+# instance connected and the rest failed at initialize (observed live on
+# the user's 3-account run: acc1/acc2 exited code 1 "MT5 connection
+# failed - cannot start").
+print("\n--- 13) portable mode for multi-terminal ---")
+import src.mt5_client.connector as conn_mod
+c9 = conn_mod.MT5Connector.__new__(conn_mod.MT5Connector)
+c9.connected = False; c9._symbol_map = {}; c9._filling_cache = {}; c9._hedging = None
+_init_kw = {}
+class _MT5Fake:
+    ACCOUNT_MARGIN_MODE_RETAIL_HEDGING = 0
+    @staticmethod
+    def initialize(**kw):
+        _init_kw.clear(); _init_kw.update(kw); return True
+    @staticmethod
+    def account_info():
+        return SimpleNamespace(margin_mode=0, login=1, server="s")
+    @staticmethod
+    def terminal_info():
+        return SimpleNamespace(build=6230, trade_allowed=True)
+_old_mt5, _old_avail = conn_mod.mt5, conn_mod.MT5_AVAILABLE
+_old_path, _old_port = config.mt5.terminal_path, config.mt5.terminal_portable
+conn_mod.mt5 = _MT5Fake; conn_mod.MT5_AVAILABLE = True
+try:
+    config.mt5.terminal_path = "C:\\MT5\\acc1\\terminal64.exe"
+    config.mt5.terminal_portable = True
+    check("connect succeeds with fake mt5", c9.connect(retries=1, wait_s=0))
+    check("portable=True passed when terminal_path set",
+          _init_kw.get("portable") is True
+          and _init_kw.get("path", "").endswith("terminal64.exe"))
+    config.mt5.terminal_portable = False
+    c9.connected = False
+    c9.connect(retries=1, wait_s=0)
+    check("portable opt-out respected (MT5_TERMINAL_PORTABLE=0)",
+          "portable" not in _init_kw)
+    config.mt5.terminal_path = ""
+    config.mt5.terminal_portable = True
+    c9.connected = False
+    c9.connect(retries=1, wait_s=0)
+    check("no path -> no portable kwarg (single-account unchanged)",
+          "portable" not in _init_kw and "path" not in _init_kw)
+finally:
+    conn_mod.mt5, conn_mod.MT5_AVAILABLE = _old_mt5, _old_avail
+    config.mt5.terminal_path, config.mt5.terminal_portable = _old_path, _old_port
+
 print("\n============================================================")
 print(f"RESULT: {PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

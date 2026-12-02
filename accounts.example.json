@@ -1,5 +1,5 @@
 {
-  "_comment": "Copy this file to accounts.json and fill in YOUR accounts. accounts.json is git-ignored - never commit real passwords. Each account needs its OWN MT5 terminal install (copy the MT5 folder per account, log each into its own account once, enable Algo Trading). Start with 2 accounts; add more only after a clean week.",
+  "_comment": "Copy this file to accounts.json and fill in YOUR accounts. accounts.json is git-ignored - never commit real passwords. Each account needs its OWN MT5 terminal install (copy the MT5 folder per account, launch each once, log in, enable Algo Trading). The connector uses portable mode automatically so multiple terminals can run at once; on MT5 build 6060+ also untick Tools -> Options -> MCP -> 'Enable internal server' in every terminal. Start with 2 accounts; add more only after a clean week.",
   "accounts": [
     {
       "name": "acc1",

@@ -549,21 +549,36 @@ instead — that multiplies the chance of blowing up.
 1. **Install one MT5 terminal per account.** Copy your MT5 folder to
    e.g. `C:\MT5\acc1`, `C:\MT5\acc2`, … Launch each, log it into its own
    account, enable the green **Algo Trading** button, close it.
-2. **Create `accounts.json`** in the repo root (copy
+2. **In every terminal, disable MT5's built-in MCP server** (only matters
+   on MT5 build 6060+): Tools → Options → **MCP** → untick *"Enable
+   internal server"*. This silences the harmless
+   `MCP bind error on 127.0.0.1:22346` journal line — it never blocked
+   trading, but the port can only be bound once per PC.
+3. **Portable mode is automatic.** The Python MT5 module can only drive
+   ONE terminal per machine — *unless* each terminal runs in portable
+   mode (its data folder lives inside its own install dir, not the shared
+   `%APPDATA%` profile). The connector now passes `portable=True`
+   whenever `terminal_path` is set, so multi-account just works. If a
+   terminal shows *"portable mode is required"* errors, launch it once
+   yourself with `terminal64.exe /portable`, log in, tick Algo Trading,
+   close it — then the bot takes over. Set `MT5_TERMINAL_PORTABLE=0` only
+   if you run a single account and want the old behaviour.
+4. **Create `accounts.json`** in the repo root (copy
    `accounts.example.json`). It is git-ignored — never commit passwords.
    Each entry: `name`, `login`, `password`, `server`, `terminal_path`.
-3. **Start everything with one command:**
+5. **Start everything with one command:**
    ```powershell
    python scripts/run_accounts.py
    ```
    The runner spawns one bot per account with its own state file
    (`state\<name>.json`), its own logs (`logs\<name>\`), and Telegram
    messages prefixed `[name]`. If a child crashes it is relaunched with
-   backoff; Ctrl+C stops all of them.
-4. **Roll out gradually:** 2 accounts for the first week, then add more.
+   backoff and the runner prints the child's last log lines so you can
+   see the real error; Ctrl+C stops all of them.
+6. **Roll out gradually:** 2 accounts for the first week, then add more.
    Each terminal uses ~0.5–1 GB RAM — realistically 3–5 accounts per PC,
    or move to a small VPS for 10.
-5. Each account still gets its own XM demo/real account and its own
+7. Each account still gets its own XM demo/real account and its own
    equity; the daily $100 target / $400 limit apply **per account**, so
    10 accounts at November's pace ≈ 10 × the monthly profit at the same
    discipline.
@@ -574,6 +589,8 @@ instead — that multiplies the chance of blowing up.
 |---|---|
 | `ImportError: MetaTrader5` | you're not on Windows, or the venv is 32-bit — reinstall Python 64-bit |
 | `initialize() failed` | MT5 terminal not running, or a second terminal path — set `MT5_TERMINAL_PATH` in `.env` |
+| multi-account: first instance connects, rest print `MT5 connection failed - cannot start` | update to the version with portable mode (`git pull`); the connector passes `portable=True` automatically. Each terminal must have been launched once manually (logged in, Algo Trading green). Also see step 3 of §13 |
+| `MCP bind error on 127.0.0.1:22346` in the terminal journal | harmless — MT5's built-in MCP/AI server (build 6060+) fighting over one port. Silence it per terminal: Tools → Options → MCP → untick *Enable internal server*. No trading impact |
 | self-test finds 0 symbols | Market Watch → Show All; also check your broker's suffixes (the connector tries `.PRO .A .M .STD .RAW .ECN`) |
 | retcode 10027 when live | *Allow algorithmic trading* + green Algo Trading button |
 | docker won't start | Docker Desktop running? WSL2 enabled? |
